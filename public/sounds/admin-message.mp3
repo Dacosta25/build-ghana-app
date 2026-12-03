@@ -1,0 +1,7 @@
+const notificationAudio =
+  new Audio(
+    "/sounds/admin-message.mp3"
+  );
+
+notificationAudio.volume =
+  0.6;
