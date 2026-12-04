@@ -189,6 +189,16 @@ app.use("/api/projects", projectRoutes);
 app.use("/api/audit-logs", auditRoutes);
 app.use("/api/public-chat", publicChatRoutes);
 
+app.get("/", (req, res) => {
+  return res.status(200).json({
+    success: true,
+    service: "GoBuild Ghana API",
+    status: "online",
+    health: "/health",
+    readiness: "/ready",
+  });
+});
+
 /* Handle unmatched routes after all valid routes. */
 app.use((req, res) => {
   return res.status(404).json({
