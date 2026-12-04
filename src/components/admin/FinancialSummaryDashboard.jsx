@@ -8,9 +8,6 @@ import {
   adminFetch,
 } from "../../utils/adminApi";
 
-const API_URL =
-  "http://localhost:5000/api/projects";
-
 const initialSummary = {
   totalProjects: 0,
   completedProjects: 0,
@@ -69,7 +66,7 @@ export default function FinancialSummaryDashboard({
       try {
         const response =
           await adminFetch(
-            `${API_URL}/financial/summary`
+            "/projects/financial/summary"
           );
 
         setSummary({
