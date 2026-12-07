@@ -316,29 +316,29 @@ router.get(
   }
 );
 
-/* CLIENT: Get one owned project */
+/* CLIENT: Get authenticated client's projects */
 router.get(
-  "/client/project/:id",
+  "/client/my-projects",
   ...approvedClientOnly,
   async (req, res) => {
     try {
-      const projectId =
-        req.params.id;
-
       const clientId =
-        req.user?.id;
+        req.user?.id ||
+        req.user?._id;
 
-      if (
-        !mongoose.isValidObjectId(
-          projectId
-        )
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid project ID",
-        });
-      }
+      console.log(
+        "Client project lookup:",
+        {
+          clientId:
+            clientId?.toString(),
+
+          email:
+            req.user?.email,
+
+          role:
+            req.user?.role,
+        }
+      );
 
       if (
         !mongoose.isValidObjectId(
@@ -352,10 +352,50 @@ router.get(
         });
       }
 
-      const project =
-        await Project.findOne({
-          _id: projectId,
-          client: clientId,
+      /*
+       * Temporary diagnostic query.
+       * This displays each project's client association
+       * without exposing the information to the browser.
+       */
+      const projectAssociations =
+        await Project.find({})
+          .select(
+            "_id projectName client assignedWorkers"
+          )
+          .lean();
+
+      console.log(
+        "Stored project associations:",
+        projectAssociations.map(
+          (project) => ({
+            projectId:
+              project._id?.toString(),
+
+            projectName:
+              project.projectName,
+
+            clientId:
+              project.client?.toString() ||
+              null,
+
+            assignedWorkerCount:
+              Array.isArray(
+                project.assignedWorkers
+              )
+                ? project
+                    .assignedWorkers
+                    .length
+                : 0,
+          })
+        )
+      );
+
+      const projects =
+        await Project.find({
+          client:
+            new mongoose.Types.ObjectId(
+              clientId
+            ),
         })
           .populate(
             "client",
@@ -363,35 +403,41 @@ router.get(
           )
           .populate(
             "assignedWorkers",
-            "fullName profession region city"
+            "fullName email phone profession yearsOfExperience region city status"
           )
           .populate(
             "workerResponses.worker",
             "fullName profession region city"
-          );
+          )
+          .sort({
+            createdAt: -1,
+          });
 
-      if (!project) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Project not found or you do not have permission to view it",
-        });
-      }
+      console.log(
+        "Client projects found:",
+        {
+          clientId:
+            clientId.toString(),
+
+          count:
+            projects.length,
+        }
+      );
 
       return res.status(200).json({
         success: true,
-        project,
+        projects,
       });
     } catch (error) {
       console.error(
-        "Get client project error:",
+        "Get client projects error:",
         error
       );
 
       return res.status(500).json({
         success: false,
         message:
-          "Unable to retrieve project",
+          "Unable to retrieve your projects",
       });
     }
   }
