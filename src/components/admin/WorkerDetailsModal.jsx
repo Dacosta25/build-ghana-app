@@ -1,3 +1,7 @@
+const SERVER_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  "http://localhost:5000";
+
 export default function WorkerDetailsModal({
   selectedWorker,
   setSelectedWorker,
@@ -83,7 +87,7 @@ export default function WorkerDetailsModal({
 
             {selectedWorker.passportPhoto && (
               <a
-                href={`http://localhost:5000/uploads/${selectedWorker.passportPhoto}`}
+                href={`${SERVER_URL}/uploads/${selectedWorker.passportPhoto}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="bg-blue-600 text-white px-4 py-2 rounded"
@@ -94,7 +98,7 @@ export default function WorkerDetailsModal({
 
             {selectedWorker.ghanaCardPhoto && (
               <a
-                href={`http://localhost:5000/uploads/${selectedWorker.ghanaCardPhoto}`}
+                href={`${SERVER_URL}/uploads/${selectedWorker.ghanaCardPhoto}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="bg-green-600 text-white px-4 py-2 rounded"

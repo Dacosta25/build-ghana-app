@@ -1,3 +1,7 @@
+const SERVER_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  "http://localhost:5000";
+
 export default function WorkerTable({
   filteredWorkers,
   setSelectedWorker,
@@ -73,7 +77,7 @@ export default function WorkerTable({
 
                     {worker.passportPhoto && (
                       <a
-                        href={`http://localhost:5000/uploads/${worker.passportPhoto}`}
+                       href={`${SERVER_URL}/uploads/${worker.passportPhoto}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded"
@@ -84,7 +88,7 @@ export default function WorkerTable({
 
                     {worker.ghanaCardPhoto && (
                       <a
-                        href={`http://localhost:5000/uploads/${worker.ghanaCardPhoto}`}
+                        href={`${SERVER_URL}/uploads/${worker.ghanaCardPhoto}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded"

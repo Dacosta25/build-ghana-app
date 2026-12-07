@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { adminFetch } from "../../utils/adminApi";
 
-const API_URL = "http://localhost:5000/api";
-
 const formatCurrency = (value) =>
   new Intl.NumberFormat("en-GH", {
     style: "currency",
@@ -69,9 +67,9 @@ export default function CommissionPaymentHistory({
 
         setError("");
 
-        const response = await adminFetch(
-          `${API_URL}/projects/financial/commission-payments`
-        );
+       const response = await adminFetch(
+    "/projects/financial/commission-payments"
+  );
 
         setHistoryData({
           totalRecords: Number(response?.totalRecords || 0),

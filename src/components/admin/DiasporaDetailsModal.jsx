@@ -1,3 +1,7 @@
+const SERVER_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  "http://localhost:5000";
+
 export default function DiasporaDetailsModal({
   selectedPerson,
   setSelectedPerson,
@@ -62,7 +66,7 @@ export default function DiasporaDetailsModal({
 
           {selectedPerson.profilePhoto && (
             <a
-              href={`http://localhost:5000/uploads/${selectedPerson.profilePhoto}`}
+              href={`${SERVER_URL}/uploads/${selectedPerson.profilePhoto}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block bg-blue-600 text-white px-4 py-2 rounded"

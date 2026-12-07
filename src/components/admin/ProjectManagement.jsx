@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { adminFetch } from "../../utils/adminApi";
 
-const API_URL = "http://localhost:5000/api/projects";
+const API_URL =
+  `${
+    import.meta.env.VITE_API_URL ||
+    "http://localhost:5000/api"
+  }/projects`;
 
 const initialProjectForm = {
   projectName: "",

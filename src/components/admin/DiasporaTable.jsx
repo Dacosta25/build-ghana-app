@@ -1,3 +1,7 @@
+const SERVER_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  "http://localhost:5000";
+
 export default function DiasporaTable({
   filteredDiaspora,
   setSelectedPerson,
@@ -75,7 +79,7 @@ export default function DiasporaTable({
                   <td className="p-4">
                     {person.profilePhoto ? (
                       <a
-                        href={`http://localhost:5000/uploads/${person.profilePhoto}`}
+                        href={`${SERVER_URL}/uploads/${person.profilePhoto}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded"
