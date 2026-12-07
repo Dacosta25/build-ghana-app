@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 
 const Project = require("../models/Project");
 const Worker = require("../models/Worker");
+const Diaspora = require("../models/Diaspora");
 const upload = require("../middleware/upload");
 
 const {
@@ -145,6 +146,31 @@ router.post(
         });
       }
 
+ const selectedClient =
+  await Diaspora.findOne({
+    _id: client,
+    role: "client",
+  }).select(
+    "_id fullName email status"
+  );
+
+if (!selectedClient) {
+  return res.status(404).json({
+    message:
+      "The selected client no longer exists. Refresh the client list and select a valid client.",
+  });
+}
+
+if (
+  selectedClient.status !==
+  "Approved"
+) {
+  return res.status(400).json({
+    message:
+      "Projects can only be created for approved clients.",
+  });
+}
+
       if (!cleanLocation) {
         return res.status(400).json({ message: "Project location is required" });
       }
@@ -173,7 +199,7 @@ router.post(
 
       const project = await Project.create({
         projectName: cleanProjectName,
-        client,
+        client: selectedClient._id,
         projectLocation: cleanLocation,
         projectType: cleanProjectType,
         budget: numericBudget,

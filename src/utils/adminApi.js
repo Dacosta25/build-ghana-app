@@ -1,3 +1,28 @@
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:5000/api"
+).replace(/\/$/, "");
+
+const buildRequestUrl = (url) => {
+  if (
+    url.startsWith("http://") ||
+    url.startsWith("https://")
+  ) {
+    return url;
+  }
+
+  const relativePath = url.startsWith("/")
+    ? url
+    : `/${url}`;
+
+  return `${API_URL}${relativePath}`;
+};
+
+const clearAdminSession = () => {
+  localStorage.removeItem("adminToken");
+  localStorage.removeItem("admin");
+};
+
 export const adminFetch = async (
   url,
   options = {}
@@ -6,72 +31,83 @@ export const adminFetch = async (
     localStorage.getItem("adminToken");
 
   if (!adminToken) {
-    localStorage.removeItem("admin");
-
-    window.location.href =
-      "/admin/login";
+    clearAdminSession();
+    window.location.assign("/admin/login");
 
     throw new Error(
       "Administrator authentication required"
     );
   }
 
+  const requestUrl = buildRequestUrl(url);
   const isFormData =
     options.body instanceof FormData;
 
-  const response = await fetch(url, {
-    ...options,
+  const headers = {
+    Accept: "application/json",
 
-    headers: {
-      /*
-       * Do not set Content-Type manually for FormData.
-       * The browser needs to add the multipart boundary.
-       */
-      ...(
-        options.body &&
-        !isFormData
-          ? {
-              "Content-Type":
-                "application/json",
-            }
-          : {}
-      ),
+    ...(
+      options.body &&
+      !isFormData
+        ? {
+            "Content-Type":
+              "application/json",
+          }
+        : {}
+    ),
 
-      /*
-       * Preserve any headers supplied by the
-       * calling component.
-       */
-      ...options.headers,
+    ...options.headers,
 
-      /*
-       * Add the Admin JWT to every request.
-       */
-      Authorization:
-        `Bearer ${adminToken}`,
-    },
-  });
+    Authorization:
+      `Bearer ${adminToken}`,
+  };
+
+  let response;
+
+  try {
+    response = await fetch(requestUrl, {
+      ...options,
+      headers,
+    });
+  } catch (error) {
+    console.error(
+      "Administrator API network error:",
+      {
+        url: requestUrl,
+        message: error.message,
+      }
+    );
+
+    throw new Error(
+      "Unable to connect to the server. Please try again."
+    );
+  }
 
   const contentType =
-    response.headers.get(
-      "content-type"
-    );
+    response.headers.get("content-type") || "";
 
   let data = null;
 
-  if (
-    contentType?.includes(
-      "application/json"
-    )
-  ) {
-    data = await response.json();
-  } else {
-    const text = await response.text();
+  if (response.status !== 204) {
+    if (
+      contentType.includes(
+        "application/json"
+      )
+    ) {
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+    } else {
+      const text = await response.text();
 
-    data = text
-      ? {
-          message: text,
-        }
-      : null;
+      data = text
+        ? {
+            message: text,
+          }
+        : null;
+    }
   }
 
   if (!response.ok) {
@@ -79,14 +115,8 @@ export const adminFetch = async (
       response.status === 401 ||
       response.status === 403
     ) {
-      localStorage.removeItem(
-        "adminToken"
-      );
-
-      localStorage.removeItem("admin");
-
-      window.location.href =
-        "/admin/login";
+      clearAdminSession();
+      window.location.assign("/admin/login");
 
       throw new Error(
         data?.message ||
