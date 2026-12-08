@@ -2341,6 +2341,88 @@ router.get(
   }
 );
 
+/* CLIENT: Get one owned project */
+router.get(
+  "/client/project/:id",
+  ...approvedClientOnly,
+  async (req, res) => {
+    try {
+      const projectId =
+        req.params.id;
+
+      const clientId =
+        req.user?.id ||
+        req.user?._id;
+
+      if (
+        !mongoose.isValidObjectId(
+          projectId
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Invalid project ID",
+        });
+      }
+
+      if (
+        !mongoose.isValidObjectId(
+          clientId
+        )
+      ) {
+        return res.status(401).json({
+          success: false,
+          message:
+            "Invalid client authentication token",
+        });
+      }
+
+      const project =
+        await Project.findOne({
+          _id: projectId,
+          client: clientId,
+        })
+          .populate(
+            "client",
+            "fullName email phone country city status"
+          )
+          .populate(
+            "assignedWorkers",
+            "fullName email phone profession yearsOfExperience region city status"
+          )
+          .populate(
+            "workerResponses.worker",
+            "fullName email phone profession region city"
+          );
+
+      if (!project) {
+        return res.status(404).json({
+          success: false,
+          message:
+            "Project not found or you do not have permission to view it",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        project,
+      });
+    } catch (error) {
+      console.error(
+        "Get client project error:",
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message:
+          "Unable to retrieve project",
+      });
+    }
+  }
+);
+
 /* ADMIN: Generic project lookup. Keep this final among GET routes. */
 router.get(
   "/:id",
