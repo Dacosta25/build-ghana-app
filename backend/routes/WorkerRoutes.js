@@ -2,7 +2,9 @@ const express = require("express");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const multer = require("multer");
 const fs = require("fs/promises");
+const fsSync = require("fs");
 const path = require("path");
 const { parsePhoneNumberFromString } = require("libphonenumber-js");
 
@@ -18,34 +20,71 @@ const adminOnly = [protect, requireRole("admin")];
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const WORKER_REGISTRATION_FEE = 100;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const UPLOAD_DIRECTORY = path.resolve(__dirname, "../uploads");
+
+/*
+ * Git does not retain empty directories. Create the upload directory when the
+ * router module loads so Multer never receives a missing destination on Render.
+ */
+fsSync.mkdirSync(UPLOAD_DIRECTORY, { recursive: true });
+
 const PROFESSIONS = [
-  "Architect", "Carpenter", "Electrician", "Engineer", "General Contractor",
-  "Mason", "Painter", "Plumber", "Tiler", "Welder",
+  "Architect",
+  "Carpenter",
+  "Electrician",
+  "Engineer",
+  "General Contractor",
+  "Mason",
+  "Painter",
+  "Plumber",
+  "Tiler",
+  "Welder",
 ];
+
 const GHANA_REGIONS = [
-  "Ahafo", "Ashanti", "Bono", "Bono East", "Central", "Eastern",
-  "Greater Accra", "North East", "Northern", "Oti", "Savannah",
-  "Upper East", "Upper West", "Volta", "Western", "Western North",
+  "Ahafo",
+  "Ashanti",
+  "Bono",
+  "Bono East",
+  "Central",
+  "Eastern",
+  "Greater Accra",
+  "North East",
+  "Northern",
+  "Oti",
+  "Savannah",
+  "Upper East",
+  "Upper West",
+  "Volta",
+  "Western",
+  "Western North",
 ];
 
 const normaliseSpaces = (value) =>
   typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+
 const normaliseEmail = (value) =>
   typeof value === "string" ? value.trim().toLowerCase() : "";
+
 const normaliseGhanaCard = (value) =>
   typeof value === "string"
     ? value.toUpperCase().replace(/\s+/g, "").trim()
     : "";
-const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+
+const isValidEmail = (email) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+
 const parseAcceptedTerms = (value) => value === true || value === "true";
 
 const validatePersonName = (value, label) => {
   if (!value) return `${label} is required`;
   if (value.length < 2) return `${label} must contain at least 2 characters`;
   if (value.length > 100) return `${label} cannot exceed 100 characters`;
+
   if (!/^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]*$/u.test(value)) {
     return `${label} contains unsupported characters`;
   }
+
   return "";
 };
 
@@ -65,6 +104,7 @@ const validateGhanaPhone = (
   { required = true, label = "Phone number" } = {}
 ) => {
   const cleanValue = normaliseSpaces(value);
+
   if (!cleanValue) {
     return required
       ? { error: `${label} is required`, number: "" }
@@ -73,12 +113,18 @@ const validateGhanaPhone = (
 
   try {
     const phone = parsePhoneNumberFromString(cleanValue, "GH");
+
     if (!phone?.isValid()) {
-      return { error: `Enter a valid Ghanaian ${label.toLowerCase()}`, number: "" };
+      return {
+        error: `Enter a valid Ghanaian ${label.toLowerCase()}`,
+        number: "",
+      };
     }
+
     if (phone.country && phone.country !== "GH") {
       return { error: `${label} must be a Ghanaian number`, number: "" };
     }
+
     return { error: "", number: phone.number };
   } catch {
     return { error: `Enter a valid ${label.toLowerCase()}`, number: "" };
@@ -87,31 +133,54 @@ const validateGhanaPhone = (
 
 const calculateAge = (dateValue) => {
   if (!dateValue) return null;
+
   const birthDate = new Date(`${dateValue}T00:00:00`);
   if (Number.isNaN(birthDate.getTime())) return null;
+
   const today = new Date();
   let age = today.getFullYear() - birthDate.getFullYear();
   const monthDifference = today.getMonth() - birthDate.getMonth();
+
   if (
     monthDifference < 0 ||
     (monthDifference === 0 && today.getDate() < birthDate.getDate())
-  ) age -= 1;
+  ) {
+    age -= 1;
+  }
+
   return age;
 };
 
 const getUploadedFiles = (req) =>
   Object.values(req.files || {}).flat().filter(Boolean);
 
+const resolveUploadedFilePath = (file) => {
+  if (!file) return "";
+
+  if (file.path) {
+    return path.isAbsolute(file.path)
+      ? file.path
+      : path.resolve(process.cwd(), file.path);
+  }
+
+  return file.filename ? path.resolve(UPLOAD_DIRECTORY, file.filename) : "";
+};
+
 const removeUploadedFiles = async (req) => {
   await Promise.all(
     getUploadedFiles(req).map(async (file) => {
-      const filePath =
-        file.path || path.join(__dirname, "..", "uploads", file.filename);
+      const filePath = resolveUploadedFilePath(file);
+      if (!filePath) return;
+
       try {
         await fs.unlink(filePath);
       } catch (error) {
         if (error.code !== "ENOENT") {
-          console.error("Worker upload cleanup error:", error);
+          console.error("Worker upload cleanup error:", {
+            filePath,
+            fieldName: file.fieldname,
+            error,
+          });
         }
       }
     })
@@ -125,26 +194,72 @@ const sendValidationError = async ({ req, res, message, status = 400 }) => {
 
 const validateUploadedFile = (file, label) => {
   if (!file) return `${label} is required`;
+
   if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
     return `${label} must be a JPG, PNG or WebP image`;
   }
-  if (Number(file.size) > MAX_IMAGE_SIZE) return `${label} cannot exceed 5 MB`;
+
+  if (Number(file.size) > MAX_IMAGE_SIZE) {
+    return `${label} cannot exceed 5 MB`;
+  }
+
   return "";
 };
 
+const workerUpload = upload.fields([
+  { name: "passportPhoto", maxCount: 1 },
+  { name: "ghanaCardPhoto", maxCount: 1 },
+]);
+
+const handleWorkerUploads = (req, res, next) => {
+  workerUpload(req, res, (error) => {
+    if (!error) return next();
+
+    console.error("Worker multipart upload error:", error);
+
+    if (error instanceof multer.MulterError) {
+      const messages = {
+        LIMIT_FILE_SIZE: "Uploaded images cannot exceed 5 MB each",
+        LIMIT_FILE_COUNT: "Only two worker images can be uploaded",
+        LIMIT_FIELD_COUNT: "Too many registration fields were submitted",
+        LIMIT_PART_COUNT: "Too many multipart form parts were submitted",
+        LIMIT_UNEXPECTED_FILE: "An unexpected worker document was uploaded",
+      };
+
+      return res.status(400).json({
+        success: false,
+        message: messages[error.code] || error.message || "Unable to process the uploaded images",
+      });
+    }
+
+    return res.status(Number(error.status) || 400).json({
+      success: false,
+      message: error.message || "Unable to process the uploaded images",
+    });
+  });
+};
+
 const createWorkerToken = (worker) => {
-  if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is not configured");
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured");
+  }
+
   return jwt.sign(
     { id: worker._id.toString(), role: "worker" },
     process.env.JWT_SECRET,
-    { algorithm: "HS256", expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+    {
+      algorithm: "HS256",
+      expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+    }
   );
 };
 
 const createSafeWorker = (worker) => {
   const source =
     typeof worker.toObject === "function" ? worker.toObject() : { ...worker };
+
   delete source.password;
+
   return {
     _id: source._id,
     fullName: source.fullName,
@@ -202,6 +317,7 @@ const sendNotificationEmail = async ({ to, subject, html, context }) => {
     console.warn(`${context}: no recipient email address`);
     return { sent: false, skipped: true };
   }
+
   try {
     const result = await sendEmail({ to, subject, html });
     console.log(`${context} email accepted:`, result);
@@ -308,6 +424,7 @@ const notifyWorkerStatus = async ({ worker, type }) => {
 
   const template = templates[type];
   if (!template) return null;
+
   return sendNotificationEmail({
     to: worker.email,
     subject: template.subject,
@@ -324,10 +441,7 @@ const notifyWorkerStatus = async ({ worker, type }) => {
 router.post(
   "/register",
   registrationLimiter,
-  upload.fields([
-    { name: "passportPhoto", maxCount: 1 },
-    { name: "ghanaCardPhoto", maxCount: 1 },
-  ]),
+  handleWorkerUploads,
   async (req, res) => {
     let workerCreated = false;
 
@@ -348,67 +462,160 @@ router.post(
 
       const nameError = validatePersonName(cleanFullName, "Full legal name");
       if (nameError) return sendValidationError({ req, res, message: nameError });
+
       if (!cleanEmail || !isValidEmail(cleanEmail)) {
         return sendValidationError({ req, res, message: "Enter a valid email address" });
       }
+
       if (cleanEmail.length > 150) {
         return sendValidationError({ req, res, message: "Email address cannot exceed 150 characters" });
       }
 
-      const primaryPhone = validateGhanaPhone(req.body.phone, { label: "Phone number" });
-      if (primaryPhone.error) return sendValidationError({ req, res, message: primaryPhone.error });
+      const primaryPhone = validateGhanaPhone(req.body.phone, {
+        label: "Phone number",
+      });
+      if (primaryPhone.error) {
+        return sendValidationError({ req, res, message: primaryPhone.error });
+      }
+
       const alternativePhone = validateGhanaPhone(req.body.altPhone, {
         required: false,
         label: "Alternative phone number",
       });
-      if (alternativePhone.error) return sendValidationError({ req, res, message: alternativePhone.error });
+      if (alternativePhone.error) {
+        return sendValidationError({ req, res, message: alternativePhone.error });
+      }
+
       if (alternativePhone.number && alternativePhone.number === primaryPhone.number) {
-        return sendValidationError({ req, res, message: "Alternative phone number must differ from the main phone number" });
+        return sendValidationError({
+          req,
+          res,
+          message: "Alternative phone number must differ from the main phone number",
+        });
       }
 
       const age = calculateAge(dateOfBirth);
-      if (age === null || age > 100) return sendValidationError({ req, res, message: "Enter a valid date of birth" });
-      if (age < 18) return sendValidationError({ req, res, message: "Worker applicants must be at least 18 years old" });
-      if (!/^GHA-\d{9}-\d$/.test(cleanGhanaCard)) {
-        return sendValidationError({ req, res, message: "Enter the Ghana Card number in the format GHA-123456789-1" });
+      if (age === null || age > 100) {
+        return sendValidationError({ req, res, message: "Enter a valid date of birth" });
       }
-      if (!PROFESSIONS.includes(cleanProfession)) return sendValidationError({ req, res, message: "Select a valid profession" });
+      if (age < 18) {
+        return sendValidationError({ req, res, message: "Worker applicants must be at least 18 years old" });
+      }
+
+      if (!/^GHA-\d{9}-\d$/.test(cleanGhanaCard)) {
+        return sendValidationError({
+          req,
+          res,
+          message: "Enter the Ghana Card number in the format GHA-123456789-1",
+        });
+      }
+
+      if (!PROFESSIONS.includes(cleanProfession)) {
+        return sendValidationError({ req, res, message: "Select a valid profession" });
+      }
 
       const yearsOfExperience = Number(req.body.yearsOfExperience);
       if (!Number.isInteger(yearsOfExperience) || yearsOfExperience < 0 || yearsOfExperience > 80) {
-        return sendValidationError({ req, res, message: "Years of experience must be a whole number between 0 and 80" });
+        return sendValidationError({
+          req,
+          res,
+          message: "Years of experience must be a whole number between 0 and 80",
+        });
       }
-      if (!GHANA_REGIONS.includes(cleanRegion)) return sendValidationError({ req, res, message: "Select a valid Ghana region" });
-      if (!cleanCity || cleanCity.length > 100) return sendValidationError({ req, res, message: "Enter a valid city or district" });
-      if (cleanAddress.length < 5 || cleanAddress.length > 300) return sendValidationError({ req, res, message: "Enter a complete residential address" });
-      if (cleanBio.length < 20 || cleanBio.length > 1000) return sendValidationError({ req, res, message: "Describe your experience and services using 20 to 1,000 characters" });
+
+      if (!GHANA_REGIONS.includes(cleanRegion)) {
+        return sendValidationError({ req, res, message: "Select a valid Ghana region" });
+      }
+      if (!cleanCity || cleanCity.length > 100) {
+        return sendValidationError({ req, res, message: "Enter a valid city or district" });
+      }
+      if (cleanAddress.length < 5 || cleanAddress.length > 300) {
+        return sendValidationError({ req, res, message: "Enter a complete residential address" });
+      }
+      if (cleanBio.length < 20 || cleanBio.length > 1000) {
+        return sendValidationError({
+          req,
+          res,
+          message: "Describe your experience and services using 20 to 1,000 characters",
+        });
+      }
 
       const refereeOneNameError = validatePersonName(cleanRefereeOneName, "First referee name");
-      if (refereeOneNameError) return sendValidationError({ req, res, message: refereeOneNameError });
-      const refereeTwoNameError = validatePersonName(cleanRefereeTwoName, "Second referee name");
-      if (refereeTwoNameError) return sendValidationError({ req, res, message: refereeTwoNameError });
-      const refereeOnePhone = validateGhanaPhone(req.body.refereeOnePhone, { label: "First referee phone number" });
-      if (refereeOnePhone.error) return sendValidationError({ req, res, message: refereeOnePhone.error });
-      const refereeTwoPhone = validateGhanaPhone(req.body.refereeTwoPhone, { label: "Second referee phone number" });
-      if (refereeTwoPhone.error) return sendValidationError({ req, res, message: refereeTwoPhone.error });
-      if (refereeOnePhone.number === refereeTwoPhone.number) return sendValidationError({ req, res, message: "The two referees must have different phone numbers" });
-      if ([refereeOnePhone.number, refereeTwoPhone.number].includes(primaryPhone.number)) {
-        return sendValidationError({ req, res, message: "A referee phone number cannot be the worker's phone number" });
+      if (refereeOneNameError) {
+        return sendValidationError({ req, res, message: refereeOneNameError });
       }
-      if (alternativePhone.number && [refereeOnePhone.number, refereeTwoPhone.number].includes(alternativePhone.number)) {
-        return sendValidationError({ req, res, message: "A referee phone number cannot be the worker's alternative phone number" });
+
+      const refereeTwoNameError = validatePersonName(cleanRefereeTwoName, "Second referee name");
+      if (refereeTwoNameError) {
+        return sendValidationError({ req, res, message: refereeTwoNameError });
+      }
+
+      const refereeOnePhone = validateGhanaPhone(req.body.refereeOnePhone, {
+        label: "First referee phone number",
+      });
+      if (refereeOnePhone.error) {
+        return sendValidationError({ req, res, message: refereeOnePhone.error });
+      }
+
+      const refereeTwoPhone = validateGhanaPhone(req.body.refereeTwoPhone, {
+        label: "Second referee phone number",
+      });
+      if (refereeTwoPhone.error) {
+        return sendValidationError({ req, res, message: refereeTwoPhone.error });
+      }
+
+      if (refereeOnePhone.number === refereeTwoPhone.number) {
+        return sendValidationError({
+          req,
+          res,
+          message: "The two referees must have different phone numbers",
+        });
+      }
+
+      if ([refereeOnePhone.number, refereeTwoPhone.number].includes(primaryPhone.number)) {
+        return sendValidationError({
+          req,
+          res,
+          message: "A referee phone number cannot be the worker's phone number",
+        });
+      }
+
+      if (
+        alternativePhone.number &&
+        [refereeOnePhone.number, refereeTwoPhone.number].includes(alternativePhone.number)
+      ) {
+        return sendValidationError({
+          req,
+          res,
+          message: "A referee phone number cannot be the worker's alternative phone number",
+        });
       }
 
       const passwordError = validatePassword(password);
-      if (passwordError) return sendValidationError({ req, res, message: passwordError });
-      if (!acceptedTerms) return sendValidationError({ req, res, message: "You must consent to verification and accept the Terms and Conditions" });
+      if (passwordError) {
+        return sendValidationError({ req, res, message: passwordError });
+      }
+
+      if (!acceptedTerms) {
+        return sendValidationError({
+          req,
+          res,
+          message: "You must consent to verification and accept the Terms and Conditions",
+        });
+      }
 
       const passportPhoto = req.files?.passportPhoto?.[0];
       const ghanaCardPhoto = req.files?.ghanaCardPhoto?.[0];
+
       const passportError = validateUploadedFile(passportPhoto, "Passport photograph");
-      if (passportError) return sendValidationError({ req, res, message: passportError });
+      if (passportError) {
+        return sendValidationError({ req, res, message: passportError });
+      }
+
       const cardPhotoError = validateUploadedFile(ghanaCardPhoto, "Ghana Card photograph");
-      if (cardPhotoError) return sendValidationError({ req, res, message: cardPhotoError });
+      if (cardPhotoError) {
+        return sendValidationError({ req, res, message: cardPhotoError });
+      }
 
       const existingWorker = await Worker.findOne({
         $or: [
@@ -416,13 +623,20 @@ router.post(
           { phone: primaryPhone.number },
           { ghanaCardNumber: cleanGhanaCard },
         ],
-      }).select("email phone ghanaCardNumber").lean();
+      })
+        .select("email phone ghanaCardNumber")
+        .lean();
 
       if (existingWorker) {
         let message = "A worker account with these details already exists";
-        if (existingWorker.email === cleanEmail) message = "A worker account with this email already exists";
-        else if (existingWorker.phone === primaryPhone.number) message = "A worker account with this phone number already exists";
-        else if (existingWorker.ghanaCardNumber === cleanGhanaCard) message = "A worker account with this Ghana Card number already exists";
+        if (existingWorker.email === cleanEmail) {
+          message = "A worker account with this email already exists";
+        } else if (existingWorker.phone === primaryPhone.number) {
+          message = "A worker account with this phone number already exists";
+        } else if (existingWorker.ghanaCardNumber === cleanGhanaCard) {
+          message = "A worker account with this Ghana Card number already exists";
+        }
+
         return sendValidationError({ req, res, status: 409, message });
       }
 
@@ -468,7 +682,11 @@ router.post(
         await Worker.findByIdAndDelete(worker._id);
         workerCreated = false;
         await removeUploadedFiles(req);
-        return res.status(500).json({ success: false, message: "Registration could not create a secure worker session" });
+
+        return res.status(500).json({
+          success: false,
+          message: "Registration could not create a secure worker session",
+        });
       }
 
       const safeWorker = createSafeWorker(worker);
@@ -476,7 +694,8 @@ router.post(
 
       return res.status(201).json({
         success: true,
-        message: "Worker registration completed successfully. Complete the GHS 100 registration payment while your account awaits approval.",
+        message:
+          "Worker registration completed successfully. Complete the GHS 100 registration payment while your account awaits approval.",
         token,
         accessToken: token,
         workerToken: token,
@@ -491,20 +710,31 @@ router.post(
       });
     } catch (error) {
       console.error("Worker registration error:", error);
-      if (!workerCreated) await removeUploadedFiles(req);
+
+      if (!workerCreated) {
+        await removeUploadedFiles(req);
+      }
+
       if (error.code === 11000) {
-        return res.status(409).json({ success: false, message: "A worker account with these details already exists" });
+        return res.status(409).json({
+          success: false,
+          message: "A worker account with these details already exists",
+        });
       }
-      if (error.code === "LIMIT_FILE_SIZE") {
-        return res.status(400).json({ success: false, message: "Uploaded images cannot exceed 5 MB each" });
-      }
+
       if (error.name === "ValidationError") {
         return res.status(400).json({
           success: false,
-          message: Object.values(error.errors).map((item) => item.message).join(", "),
+          message: Object.values(error.errors)
+            .map((item) => item.message)
+            .join(", "),
         });
       }
-      return res.status(500).json({ success: false, message: "Unable to complete worker registration" });
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to complete worker registration",
+      });
     }
   }
 );
@@ -512,11 +742,21 @@ router.post(
 router.get("/me", protect, requireRole("worker"), async (req, res) => {
   try {
     const worker = await Worker.findById(req.user.id).select("-password").lean();
-    if (!worker) return res.status(404).json({ success: false, message: "Worker account was not found" });
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: "Worker account was not found",
+      });
+    }
+
     return res.status(200).json({ success: true, worker: createSafeWorker(worker) });
   } catch (error) {
     console.error("Get worker account error:", error);
-    return res.status(500).json({ success: false, message: "Unable to retrieve worker account" });
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve worker account",
+    });
   }
 });
 
@@ -532,15 +772,33 @@ router.get("/", ...adminOnly, async (req, res) => {
 
 router.put("/:id/approve", ...adminOnly, async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid worker registration ID" });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid worker registration ID",
+      });
+    }
+
     const worker = await Worker.findByIdAndUpdate(
       req.params.id,
       { $set: { status: "Approved", approvedAt: new Date(), rejectedAt: null } },
       { returnDocument: "after", runValidators: true }
     ).select("-password");
-    if (!worker) return res.status(404).json({ success: false, message: "Worker registration not found" });
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: "Worker registration not found",
+      });
+    }
+
     await notifyWorkerStatus({ worker, type: "approved" });
-    return res.status(200).json({ success: true, message: "Worker registration approved successfully", worker: createSafeWorker(worker) });
+
+    return res.status(200).json({
+      success: true,
+      message: "Worker registration approved successfully",
+      worker: createSafeWorker(worker),
+    });
   } catch (error) {
     console.error("Worker approval error:", error);
     return res.status(500).json({ success: false, message: "Approval failed" });
@@ -549,15 +807,33 @@ router.put("/:id/approve", ...adminOnly, async (req, res) => {
 
 router.put("/:id/reject", ...adminOnly, async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid worker registration ID" });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid worker registration ID",
+      });
+    }
+
     const worker = await Worker.findByIdAndUpdate(
       req.params.id,
       { $set: { status: "Rejected", rejectedAt: new Date(), approvedAt: null } },
       { returnDocument: "after", runValidators: true }
     ).select("-password");
-    if (!worker) return res.status(404).json({ success: false, message: "Worker registration not found" });
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: "Worker registration not found",
+      });
+    }
+
     await notifyWorkerStatus({ worker, type: "rejected" });
-    return res.status(200).json({ success: true, message: "Worker registration rejected", worker: createSafeWorker(worker) });
+
+    return res.status(200).json({
+      success: true,
+      message: "Worker registration rejected",
+      worker: createSafeWorker(worker),
+    });
   } catch (error) {
     console.error("Worker rejection error:", error);
     return res.status(500).json({ success: false, message: "Rejection failed" });
@@ -566,15 +842,39 @@ router.put("/:id/reject", ...adminOnly, async (req, res) => {
 
 router.put("/:id/pay", ...adminOnly, async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid worker registration ID" });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid worker registration ID",
+      });
+    }
+
     const worker = await Worker.findByIdAndUpdate(
       req.params.id,
-      { $set: { feePaid: true, paymentStatus: "Paid", feePaidAt: new Date() } },
+      {
+        $set: {
+          feePaid: true,
+          paymentStatus: "Paid",
+          feePaidAt: new Date(),
+        },
+      },
       { returnDocument: "after", runValidators: true }
     ).select("-password");
-    if (!worker) return res.status(404).json({ success: false, message: "Worker registration not found" });
+
+    if (!worker) {
+      return res.status(404).json({
+        success: false,
+        message: "Worker registration not found",
+      });
+    }
+
     await notifyWorkerStatus({ worker, type: "paid" });
-    return res.status(200).json({ success: true, message: "Worker registration payment marked as paid", worker: createSafeWorker(worker) });
+
+    return res.status(200).json({
+      success: true,
+      message: "Worker registration payment marked as paid",
+      worker: createSafeWorker(worker),
+    });
   } catch (error) {
     console.error("Worker payment update error:", error);
     return res.status(500).json({ success: false, message: "Payment update failed" });
