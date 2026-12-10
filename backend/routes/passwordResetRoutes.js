@@ -20,8 +20,7 @@ const passwordResetRequestLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     success: false,
-    message:
-      "Too many password reset requests. Please wait before trying again.",
+    message: "Too many password reset requests. Please wait before trying again.",
   },
 });
 
@@ -32,35 +31,21 @@ const passwordResetConfirmLimiter = rateLimit({
   legacyHeaders: false,
   message: {
     success: false,
-    message:
-      "Too many password reset attempts. Please wait before trying again.",
+    message: "Too many password reset attempts. Please wait before trying again.",
   },
 });
 
 const normaliseEmail = (value) =>
-  typeof value === "string"
-    ? value.trim().toLowerCase()
-    : "";
+  typeof value === "string" ? value.trim().toLowerCase() : "";
 
 const isValidEmail = (email) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 
 const normaliseAccountType = (value) => {
-  const accountType = String(value || "")
-    .trim()
-    .toLowerCase();
+  const accountType = String(value || "").trim().toLowerCase();
 
-  if (
-    accountType === "client" ||
-    accountType === "diaspora"
-  ) {
-    return "client";
-  }
-
-  if (accountType === "worker") {
-    return "worker";
-  }
-
+  if (accountType === "client" || accountType === "diaspora") return "client";
+  if (accountType === "worker") return "worker";
   return "";
 };
 
@@ -85,34 +70,13 @@ const getAccountConfiguration = (accountType) => {
 };
 
 const validatePassword = (password) => {
-  if (typeof password !== "string") {
-    return "Password is required.";
-  }
-
-  if (password.length < 12) {
-    return "Password must contain at least 12 characters.";
-  }
-
-  if (password.length > 128) {
-    return "Password cannot exceed 128 characters.";
-  }
-
-  if (!/[a-z]/.test(password)) {
-    return "Password must contain a lowercase letter.";
-  }
-
-  if (!/[A-Z]/.test(password)) {
-    return "Password must contain an uppercase letter.";
-  }
-
-  if (!/[0-9]/.test(password)) {
-    return "Password must contain a number.";
-  }
-
-  if (!/[^A-Za-z0-9\s]/.test(password)) {
-    return "Password must contain a symbol.";
-  }
-
+  if (typeof password !== "string") return "Password is required.";
+  if (password.length < 12) return "Password must contain at least 12 characters.";
+  if (password.length > 128) return "Password cannot exceed 128 characters.";
+  if (!/[a-z]/.test(password)) return "Password must contain a lowercase letter.";
+  if (!/[A-Z]/.test(password)) return "Password must contain an uppercase letter.";
+  if (!/[0-9]/.test(password)) return "Password must contain a number.";
+  if (!/[^A-Za-z0-9\s]/.test(password)) return "Password must contain a symbol.";
   return "";
 };
 
@@ -124,34 +88,62 @@ const escapeHtml = (value) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
+const selectFirstConfiguredOrigin = (value) =>
+  String(value || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)[0] || "";
+
 const getFrontendUrl = () => {
   const configuredUrl =
-    process.env.FRONTEND_URL ||
+    process.env.PUBLIC_FRONTEND_URL ||
     process.env.CLIENT_URL ||
+    selectFirstConfiguredOrigin(process.env.FRONTEND_URL) ||
     "http://localhost:5173";
 
-  return configuredUrl.replace(/\/$/, "");
+  const firstOrigin = selectFirstConfiguredOrigin(configuredUrl);
+
+  try {
+    const parsedUrl = new URL(firstOrigin);
+
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      throw new Error("unsupported protocol");
+    }
+
+    return parsedUrl.origin;
+  } catch (error) {
+    console.error("Invalid frontend URL configuration:", {
+      configuredUrl: firstOrigin,
+      error: error.message,
+    });
+
+    return "http://localhost:5173";
+  }
+};
+
+const createFrontendUrl = (pathname, parameters = {}) => {
+  const targetUrl = new URL(pathname, `${getFrontendUrl()}/`);
+
+  Object.entries(parameters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value) !== "") {
+      targetUrl.searchParams.set(key, String(value));
+    }
+  });
+
+  return targetUrl.toString();
 };
 
 const createResetToken = () => {
   const rawToken = crypto.randomBytes(32).toString("hex");
-
   const hashedToken = crypto
     .createHash("sha256")
     .update(rawToken)
     .digest("hex");
 
-  return {
-    rawToken,
-    hashedToken,
-  };
+  return { rawToken, hashedToken };
 };
 
-const createResetEmail = ({
-  fullName,
-  accountLabel,
-  resetUrl,
-}) => ({
+const createResetEmail = ({ fullName, accountLabel, resetUrl }) => ({
   subject: "Reset your GoBuild Ghana password",
   html: `
     <div style="max-width:620px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;line-height:1.6;color:#1f2937;">
@@ -170,11 +162,7 @@ const createResetEmail = ({
   `,
 });
 
-const createPasswordChangedEmail = ({
-  fullName,
-  accountLabel,
-  loginUrl,
-}) => ({
+const createPasswordChangedEmail = ({ fullName, accountLabel, loginUrl }) => ({
   subject: "Your GoBuild Ghana password was changed",
   html: `
     <div style="max-width:620px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;line-height:1.6;color:#1f2937;">
@@ -192,279 +180,168 @@ const createPasswordChangedEmail = ({
   `,
 });
 
-const sendNotificationEmail = async ({
-  to,
-  subject,
-  html,
-  context,
-}) => {
+const sendNotificationEmail = async ({ to, subject, html, context }) => {
   try {
-    const result = await sendEmail({
-      to,
-      subject,
-      html,
-    });
-
+    const result = await sendEmail({ to, subject, html });
     console.log(`${context} email accepted:`, result);
     return result;
   } catch (error) {
     console.error(`${context} email failed:`, error);
-    return {
-      sent: false,
-      error: error.message,
-    };
+    return { sent: false, error: error.message };
   }
 };
 
-/*
- * PUBLIC: Request a password-reset email.
- *
- * Always returns the same response when the request is valid enough to
- * process. This avoids revealing whether a client or worker account exists.
- */
-router.post(
-  "/request",
-  passwordResetRequestLimiter,
-  async (req, res) => {
-    const email = normaliseEmail(req.body.email);
-    const accountType = normaliseAccountType(
-      req.body.accountType
-    );
-    const configuration =
-      getAccountConfiguration(accountType);
+const clearResetToken = async (account) => {
+  account.passwordResetToken = null;
+  account.passwordResetExpires = null;
+  await account.save({ validateBeforeSave: false });
+};
 
-    if (!email || !isValidEmail(email)) {
-      return res.status(200).json({
-        success: true,
-        message: GENERIC_REQUEST_MESSAGE,
-      });
-    }
+router.post("/request", passwordResetRequestLimiter, async (req, res) => {
+  const email = normaliseEmail(req.body.email);
+  const accountType = normaliseAccountType(req.body.accountType);
+  const configuration = getAccountConfiguration(accountType);
 
-    if (!configuration) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Select whether this is a client or worker account.",
-      });
-    }
-
-    try {
-      const account = await configuration.Model.findOne({
-        email,
-      })
-        .select(
-          "+passwordResetToken +passwordResetExpires"
-        );
-
-      if (!account) {
-        return res.status(200).json({
-          success: true,
-          message: GENERIC_REQUEST_MESSAGE,
-        });
-      }
-
-      const { rawToken, hashedToken } =
-        createResetToken();
-
-      account.passwordResetToken = hashedToken;
-      account.passwordResetExpires = new Date(
-        Date.now() +
-          RESET_TOKEN_LIFETIME_MINUTES *
-            60 *
-            1000
-      );
-
-      await account.save({
-        validateBeforeSave: false,
-      });
-
-      const frontendUrl = getFrontendUrl();
-      const resetUrl =
-        `${frontendUrl}/reset-password` +
-        `?token=${encodeURIComponent(rawToken)}` +
-        `&accountType=${encodeURIComponent(accountType)}`;
-
-      const resetEmail = createResetEmail({
-        fullName: account.fullName,
-        accountLabel:
-          configuration.accountLabel,
-        resetUrl,
-      });
-
-      const emailResult =
-        await sendNotificationEmail({
-          to: account.email,
-          subject: resetEmail.subject,
-          html: resetEmail.html,
-          context:
-            `Password reset request for ${accountType} ${account.email}`,
-        });
-
-      if (!emailResult.sent) {
-        account.passwordResetToken = null;
-        account.passwordResetExpires = null;
-
-        await account.save({
-          validateBeforeSave: false,
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        message: GENERIC_REQUEST_MESSAGE,
-      });
-    } catch (error) {
-      console.error(
-        "Password reset request error:",
-        error
-      );
-
-      /*
-       * Keep the public response generic so the endpoint does not reveal
-       * account existence or internal email failures.
-       */
-      return res.status(200).json({
-        success: true,
-        message: GENERIC_REQUEST_MESSAGE,
-      });
-    }
+  if (!email || !isValidEmail(email)) {
+    return res.status(200).json({ success: true, message: GENERIC_REQUEST_MESSAGE });
   }
-);
 
-/* PUBLIC: Confirm a token and set a new password. */
-router.post(
-  "/confirm",
-  passwordResetConfirmLimiter,
-  async (req, res) => {
-    const token = String(
-      req.body.token || ""
-    ).trim();
+  if (!configuration) {
+    return res.status(400).json({
+      success: false,
+      message: "Select whether this is a client or worker account.",
+    });
+  }
 
-    const accountType = normaliseAccountType(
-      req.body.accountType
+  try {
+    const account = await configuration.Model.findOne({ email }).select(
+      "+passwordResetToken +passwordResetExpires"
     );
 
-    const password = req.body.password;
-    const confirmPassword =
-      req.body.confirmPassword;
-
-    const configuration =
-      getAccountConfiguration(accountType);
-
-    if (!configuration) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Select whether this is a client or worker account.",
-      });
+    if (!account) {
+      return res.status(200).json({ success: true, message: GENERIC_REQUEST_MESSAGE });
     }
 
-    if (!token) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "The password reset link is invalid or incomplete.",
-      });
+    const { rawToken, hashedToken } = createResetToken();
+    account.passwordResetToken = hashedToken;
+    account.passwordResetExpires = new Date(
+      Date.now() + RESET_TOKEN_LIFETIME_MINUTES * 60 * 1000
+    );
+
+    await account.save({ validateBeforeSave: false });
+
+    const resetUrl = createFrontendUrl("/reset-password", {
+      token: rawToken,
+      accountType,
+    });
+
+    const resetEmail = createResetEmail({
+      fullName: account.fullName,
+      accountLabel: configuration.accountLabel,
+      resetUrl,
+    });
+
+    const emailResult = await sendNotificationEmail({
+      to: account.email,
+      subject: resetEmail.subject,
+      html: resetEmail.html,
+      context: `Password reset request for ${accountType} ${account.email}`,
+    });
+
+    if (!emailResult.sent) {
+      await clearResetToken(account);
     }
 
-    const passwordError =
-      validatePassword(password);
-
-    if (passwordError) {
-      return res.status(400).json({
-        success: false,
-        message: passwordError,
-      });
-    }
-
-    if (password !== confirmPassword) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Passwords do not match.",
-      });
-    }
-
-    try {
-      const hashedToken = crypto
-        .createHash("sha256")
-        .update(token)
-        .digest("hex");
-
-      const account =
-        await configuration.Model.findOne({
-          passwordResetToken: hashedToken,
-          passwordResetExpires: {
-            $gt: new Date(),
-          },
-        }).select(
-          "+password +passwordResetToken +passwordResetExpires"
-        );
-
-      if (!account) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "This password reset link is invalid or has expired. Request a new link.",
-        });
-      }
-
-      account.password = await bcrypt.hash(
-        password,
-        12
-      );
-
-      account.passwordChangedAt =
-        new Date();
-
-      account.passwordResetToken = null;
-      account.passwordResetExpires = null;
-
-      await account.save({
-        validateBeforeSave: false,
-      });
-
-      const frontendUrl = getFrontendUrl();
-      const loginUrl =
-        `${frontendUrl}${configuration.loginPath}`;
-
-      const changedEmail =
-        createPasswordChangedEmail({
-          fullName: account.fullName,
-          accountLabel:
-            configuration.accountLabel,
-          loginUrl,
-        });
-
-      await sendNotificationEmail({
-        to: account.email,
-        subject: changedEmail.subject,
-        html: changedEmail.html,
-        context:
-          `Password changed confirmation for ${accountType} ${account.email}`,
-      });
-
-      return res.status(200).json({
-        success: true,
-        message:
-          "Your password has been reset successfully. You can now sign in with your new password.",
-        accountType,
-        loginPath:
-          configuration.loginPath,
-      });
-    } catch (error) {
-      console.error(
-        "Password reset confirmation error:",
-        error
-      );
-
-      return res.status(500).json({
-        success: false,
-        message:
-          "Unable to reset the password. Please request a new password reset link.",
-      });
-    }
+    return res.status(200).json({ success: true, message: GENERIC_REQUEST_MESSAGE });
+  } catch (error) {
+    console.error("Password reset request error:", error);
+    return res.status(200).json({ success: true, message: GENERIC_REQUEST_MESSAGE });
   }
-);
+});
+
+router.post("/confirm", passwordResetConfirmLimiter, async (req, res) => {
+  const token = String(req.body.token || "").trim();
+  const accountType = normaliseAccountType(req.body.accountType);
+  const password = req.body.password;
+  const confirmPassword = req.body.confirmPassword;
+  const configuration = getAccountConfiguration(accountType);
+
+  if (!configuration) {
+    return res.status(400).json({
+      success: false,
+      message: "Select whether this is a client or worker account.",
+    });
+  }
+
+  if (!token) {
+    return res.status(400).json({
+      success: false,
+      message: "The password reset link is invalid or incomplete.",
+    });
+  }
+
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return res.status(400).json({ success: false, message: passwordError });
+  }
+
+  if (password !== confirmPassword) {
+    return res.status(400).json({ success: false, message: "Passwords do not match." });
+  }
+
+  try {
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(token)
+      .digest("hex");
+
+    const account = await configuration.Model.findOne({
+      passwordResetToken: hashedToken,
+      passwordResetExpires: { $gt: new Date() },
+    }).select("+password +passwordResetToken +passwordResetExpires");
+
+    if (!account) {
+      return res.status(400).json({
+        success: false,
+        message: "This password reset link is invalid or has expired. Request a new link.",
+      });
+    }
+
+    account.password = await bcrypt.hash(password, 12);
+    account.passwordChangedAt = new Date();
+    account.passwordResetToken = null;
+    account.passwordResetExpires = null;
+
+    await account.save({ validateBeforeSave: false });
+
+    const loginUrl = createFrontendUrl(configuration.loginPath);
+    const changedEmail = createPasswordChangedEmail({
+      fullName: account.fullName,
+      accountLabel: configuration.accountLabel,
+      loginUrl,
+    });
+
+    await sendNotificationEmail({
+      to: account.email,
+      subject: changedEmail.subject,
+      html: changedEmail.html,
+      context: `Password changed confirmation for ${accountType} ${account.email}`,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Your password has been reset successfully. You can now sign in with your new password.",
+      accountType,
+      loginPath: configuration.loginPath,
+    });
+  } catch (error) {
+    console.error("Password reset confirmation error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to reset the password. Please request a new password reset link.",
+    });
+  }
+});
 
 module.exports = router;
