@@ -4,6 +4,7 @@ import {
 
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import ProjectGallery from "../components/ProjectGallery";
 
 const TRUST_FEATURES = [
   {
@@ -494,6 +495,8 @@ export default function HomePage() {
             </div>
           </SectionContainer>
         </section>
+
+        <ProjectGallery/>
 
         <section
           id="how"
