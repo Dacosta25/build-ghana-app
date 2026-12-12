@@ -50,14 +50,6 @@ export default function Footer() {
               >
                 +447473550209
               </a>
-
-              <a
-                href="tel:+233535694131"
-                className="transition hover:text-white hover:underline"
-              >
-                +233 53 569 4131
-              </a>
-            </div>
           </div>
 
           <div>
