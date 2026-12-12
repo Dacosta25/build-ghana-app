@@ -45,10 +45,10 @@ export default function Footer() {
 
             <div className="flex flex-col items-center gap-1 text-gray-400">
               <a
-                href="tel:+447365902729"
+                href="tel:+447473550209"
                 className="transition hover:text-white hover:underline"
               >
-                +44 7365 902729
+                +447473550209
               </a>
 
               <a
