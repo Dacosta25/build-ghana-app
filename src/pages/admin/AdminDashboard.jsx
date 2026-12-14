@@ -1108,7 +1108,7 @@ function OverviewSection({
         </SectionCard>
       )}
 
-      <section className="grid gap-6 xl:grid-cols-[1.4fr_0.6fr]">
+      <section className="grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,1.25fr)_minmax(460px,0.75fr)]">
         <SectionCard
           title="Financial summary"
           description="Project budgets, payments, expenses and commission records."
