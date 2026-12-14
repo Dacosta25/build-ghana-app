@@ -27,22 +27,22 @@ const PAYMENT_DETAILS = {
     bankName:
       import.meta.env
         .VITE_PAYMENT_BANK_NAME ||
-      "Ghana Commercial Bank",
+      "Prudential Bank Limited",
 
     accountName:
       import.meta.env
         .VITE_PAYMENT_BANK_ACCOUNT_NAME ||
-      "Aboagye Dacosta",
+      "  Emmanuel Atta Wonder",
 
     accountNumber:
       import.meta.env
         .VITE_PAYMENT_BANK_ACCOUNT_NUMBER ||
-      "602590000546",
+      "0250121535014",
 
     branch:
       import.meta.env
         .VITE_PAYMENT_BANK_BRANCH ||
-      "Kumasi, Asafo",
+      "Kumasi, Atonsu",
 
     swiftCode:
       import.meta.env
@@ -59,12 +59,12 @@ const PAYMENT_DETAILS = {
     accountName:
       import.meta.env
         .VITE_PAYMENT_MOMO_ACCOUNT_NAME ||
-      "Aboagye Dacosta",
+      "  Emmanuel Atta Wonder",
 
     number:
       import.meta.env
         .VITE_PAYMENT_MOMO_NUMBER ||
-      "+233535694131",
+      "+233249751733",
   },
 };
 

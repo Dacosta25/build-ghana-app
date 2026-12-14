@@ -8,16 +8,16 @@ const PAYMENT_METHODS = ["Bank Transfer", "Mobile Money Transfer", "Card Payment
 
 const PROJECT_FUNDING_DETAILS = {
   bank: {
-    bankName: import.meta.env.VITE_PAYMENT_BANK_NAME || "Ghana Commercial Bank (GCB)",
-    accountName: import.meta.env.VITE_PAYMENT_BANK_ACCOUNT_NAME || "Dacosta Aboagye Mensah",
-    accountNumber: import.meta.env.VITE_PAYMENT_BANK_ACCOUNT_NUMBER || "602590000546",
-    branch: import.meta.env.VITE_PAYMENT_BANK_BRANCH || "Kumasi, Asafo",
+    bankName: import.meta.env.VITE_PAYMENT_BANK_NAME || "Prudential Bank Limited",
+    accountName: import.meta.env.VITE_PAYMENT_BANK_ACCOUNT_NAME || "  Emmanuel Atta Wonder",
+    accountNumber: import.meta.env.VITE_PAYMENT_BANK_ACCOUNT_NUMBER || "0250121535014",
+    branch: import.meta.env.VITE_PAYMENT_BANK_BRANCH || "Kumasi, Atonsu",
     swiftCode: import.meta.env.VITE_PAYMENT_BANK_SWIFT || "Not configured",
   },
   mobileMoney: {
     provider: import.meta.env.VITE_PAYMENT_MOMO_PROVIDER || "MTN Mobile Money",
-    accountName: import.meta.env.VITE_PAYMENT_MOMO_ACCOUNT_NAME || "Dacosta Aboagye Mensah",
-    number: import.meta.env.VITE_PAYMENT_MOMO_NUMBER || "+233535694131",
+    accountName: import.meta.env.VITE_PAYMENT_MOMO_ACCOUNT_NAME || "  Emmanuel Atta Wonder",
+    number: import.meta.env.VITE_PAYMENT_MOMO_NUMBER || "+233249751733",
   },
 };
 

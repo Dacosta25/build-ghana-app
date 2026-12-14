@@ -371,6 +371,8 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+   
+           <ProjectGallery />
 
         <section className="relative z-20 -mt-8 px-4 sm:px-6 lg:px-8">
           <div className="mx-auto grid max-w-6xl gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-200/50 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">

@@ -50,6 +50,7 @@ export default function Footer() {
               >
                 +447473550209
               </a>
+            </div>
           </div>
 
           <div>
