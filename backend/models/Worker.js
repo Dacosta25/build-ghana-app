@@ -11,6 +11,13 @@ const PROFESSIONS = [
   "Plumber",
   "Tiler",
   "Welder",
+  "Window Installer",
+  "Interior Designer",
+  "Gardener",
+  "Landscaper",
+  "Roofer",
+  "Surveyor",
+  "Other",
 ];
 
 const GHANA_REGIONS = [
