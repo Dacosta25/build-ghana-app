@@ -62,12 +62,13 @@ export default function WorkerAssignmentDetailsModal({
   const isPending = assignmentStatus === "Pending";
   const progress = clampProgress(project.progress);
   const description = firstValue(
-    project.jobDescription,
-    project.projectDescription,
-    project.description,
-    project.scopeOfWork,
-    project.projectScope
-  );
+  project.notes,
+  project.jobDescription,
+  project.projectDescription,
+  project.description,
+  project.scopeOfWork,
+  project.projectScope
+);
   const responsibilities = firstValue(
     project.workerResponsibilities,
     project.responsibilities,
@@ -178,18 +179,13 @@ export default function WorkerAssignmentDetailsModal({
           </div>
 
           <InformationSection title="Job description">
-            <p className="whitespace-pre-line text-sm leading-7 text-slate-700">
-              {description ||
-                "A detailed job description has not yet been added. Contact GoBuild Ghana before responding if more information is required."}
-            </p>
-          </InformationSection>
-
-          <InformationSection title="Worker responsibilities">
-            <p className="whitespace-pre-line text-sm leading-7 text-slate-700">
-              {responsibilities ||
-                "Specific responsibilities have not yet been added to this assignment."}
-            </p>
-          </InformationSection>
+            <div className="rounded-xl bg-slate-50 p-5">
+            <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700">
+            {description ||
+             "The administrator has not yet provided project creation notes. Please contact GoBuild Ghana for further information."}
+           </p>
+           </div>
+            </InformationSection>
 
           {requirements.length > 0 && (
             <InformationSection title="Requirements">

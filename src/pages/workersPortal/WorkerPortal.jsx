@@ -479,7 +479,7 @@ function AssignmentCard({ project, responding, disabled, onViewDetails }) {
   const projectStatus = project.projectStatus || "Not Started";
   const assignmentStyles = getAssignmentStyles(assignmentStatus);
   const projectStyles = getProjectStatusStyles(projectStatus);
-  const description = project.jobDescription || project.projectDescription || project.description || project.scopeOfWork || project.projectScope || "Open the assignment to review the available project details.";
+  const description = project.notes || project.jobDescription || project.projectDescription || project.description || project.scopeOfWork || project.projectScope || "Open the assignment to review the available project details.";
   return (
     <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
       <div className="border-b border-slate-100 p-5 sm:p-6">
